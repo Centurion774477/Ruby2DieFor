@@ -22,6 +22,29 @@ module Ruby2DieFor
     end
   end
 
+  # Move an object to a new location.
+  # You can use this to beautifully move an object to a random location:
+  #   relocate player, to: :random_location
+  # Or, you can be more specific, providing an x and a y:
+  #   relocate player, x: 96, y: 420
+  # You can also omit either x or y, in which the missing value becomes randomized:
+  #   relocate player, x: 96
+  # In this scenario, the y value will be randomized.
+  def relocate(object, to: nil, x: nil, y: nil)
+    if to == :random_location
+      object.x = rand(Window.width - object.size)
+      object.y = rand(Window.height - object.size)
+      return
+    end
+
+    # Allow the user to omit either an x or y and have it become a random value
+    x ||= rand(Window.width - object.size)
+    y ||= rand(Window.height - object.size)
+
+    object.x = x if x
+    object.y = y if y
+  end
+
   # Log warnings, notices, cautions, etc.
   module Logger
     # Print a message plus a little timestamp
@@ -98,20 +121,9 @@ module Ruby2DieFor
   refine Object do
     # Check if self touched object
     # For example:
-    #   player.touched(spike)
+    #   player.touched? spike
     # Returns true if the player
     def touched?(object)
-      # I have no clue how to check if object is a Ruby2D object;
-      # let's just flip the check.
-      return if object.is_a?(String)
-      return if object.is_a?(Array)
-      return if object.is_a?(Hash)
-      return if object.is_a?(Numeric)
-
-      # object.x.between?(x, x + width) && object.y.between?(y, y + height)
-
-      return unless object.respond_to?(:x) && object.respond_to?(:y)
-
       contains?(object.x, object.y)
     end
   end
@@ -130,9 +142,6 @@ Ruby2DieFor::Counter.new(to_track: :score)
 enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
 
 
-update do
-  # puts player.touched? enemy
-end
-
+relocate player, x: 20, y: 20
 
 show
