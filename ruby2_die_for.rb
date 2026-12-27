@@ -60,6 +60,13 @@ module Ruby2DieFor
       end
     end
 
+    # TODO: this; clear the terminal
+    def clear
+      puts "\e[H\e[2J"
+    end
+
+    alias clear_screen clear
+
     private
 
     def timestamp
@@ -126,6 +133,8 @@ module Ruby2DieFor
     def touched?(object)
       contains?(object.x, object.y)
     end
+
+    alias_method :overlaps_with?, :touched?
   end
 end
 
@@ -141,7 +150,18 @@ Ruby2DieFor::Counter.new(to_track: :score)
 
 enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
 
-
 relocate player, x: 20, y: 20
+
+on :key_down do |event|
+  if event.key?('t')
+    log "Window height: #{Window.height}"
+    log "Window width: #{Window.width}"
+
+    log "Player x: #{player.x}"
+    log "Player y: #{player.y}"
+  end
+
+  clear if event.key?('c')
+end
 
 show
