@@ -45,6 +45,87 @@ module Ruby2DieFor
     object.y = y if y
   end
 
+  # A prettier alternative to a full 'on' listener with a 'if event.key?' check
+  # when_user_presses :g do ... end
+  # As opposed to:
+  # on :key_down do |event|
+  #   if event.key?('g')
+  #     ...
+  #   end
+  # end
+  # This can also handle multiple keys:
+  # when_user_presses %i[c k y] do
+  #   ...
+  # end
+  # With this, if the user presses c, k, or y, the block will be ran.
+  def when_user_presses(key, &block)
+    on :key_down do |event|
+      if key.respond_to?(:include?)
+        block.call if key.include?(event.key)
+      elsif event.key?(key.to_s)
+        block.call
+      end
+    end
+  end
+
+  # The same thing as when_user_presses, but creating a :key_held listener instead of a :key_down
+  def when_user_holds_down(key, &block)
+    on :key_held do |event|
+      block.call if event.key == key
+    end
+  end
+
+  # Remember to add this line to get these methods:
+  # using Ruby2DieFor
+  refine Object do
+    # Check if self touched object
+    # For example:
+    #   player.touched? spike
+    # Returns true if the player
+    def touched?(object)
+      contains?(object.x, object.y)
+    end
+
+    # TODO: this
+    # check if an object fits in the window
+    def fits_in_window?; end
+
+    alias_method :overlaps_with?, :touched?
+
+    # Game development has a lot of math, and the lessthan/greaterthan symbols suck -
+    # use these instead.
+    # Note that these won't freak out if you pass in nil as other — it will just return false.
+
+    # TODO: add type coercion? "1" will throw, but it doesn't have to be that way.
+
+    def less_than?(other)
+      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:<)
+
+      self < other || false
+    end
+
+    def less_than_or_equal_to?(other)
+      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:<)
+
+      self <= other || false
+    end
+
+    def greater_than?(other)
+      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:>)
+
+      self > other || false
+    end
+
+    def greater_than_or_equal_to?(other)
+      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:>)
+
+      self >= other || false
+    end
+  end
+
+  # Get the refinements
+  using self
+
   # Log warnings, notices, cautions, etc.
   module Logger
     # Print a message plus a little timestamp
@@ -52,6 +133,7 @@ module Ruby2DieFor
       puts "[#{timestamp}] " + message
     end
 
+    # Pretty print an object
     def dump(object, pretty: false)
       if pretty
         puts JSON.pretty_generate(object)
@@ -60,7 +142,7 @@ module Ruby2DieFor
       end
     end
 
-    # TODO: this; clear the terminal
+    # Clear the display, just like the equivalent shell command.
     def clear
       puts "\e[H\e[2J"
     end
@@ -69,6 +151,7 @@ module Ruby2DieFor
 
     private
 
+    # TODO: make this more human readable; add an AM/PM marker
     def timestamp
       Time.now.strftime('%H:%M:%S')
     end
@@ -77,13 +160,23 @@ module Ruby2DieFor
   # A custom class for keeping score.
   # Note that inasmuch as this is a Counter, you should only use it to track integers.
   # Example:
-  #   Counter.new(to_track: :score)
+  #   Counter.new to_track: :score
   # You'll get a new piece of text reading:
   #   Score: 0
+  #
+  # You can also clamp the counter to a min/max value — for example, here's a tracker that stays between 96 and 100:
+  #   Counter.new to_track: :score, clamp_min: 96, clamp_max: 100
+  # Now if you call drop when the value is 96, it won't go any lower,
+  # and if you bump when the value is 100, it won't go any higher.
+  # Also, if you call reset, the value will be set to the clamp_min
+  # Also note that this counter will start at the minimum value — 96 in this case.
+  #
+  # There's no need to set clamp_min to zero — the Counter class will already stop at zero unless overridden.
   class Counter < Ruby2D::Text
-    def initialize(to_track:)
+    def initialize(to_track:, clamp_min: nil, clamp_max: nil)
       @tracking = to_track.capitalize
-      @value    = 0
+      @value    = clamp_min || 0
+      @clamp = { min: clamp_min, max: clamp_max }
 
       full_text = "#{@tracking}: #{@value}"
       super(full_text)
@@ -97,71 +190,115 @@ module Ruby2DieFor
     # Increment the value by one, or, by another increment.
     #   bump(10) # Bump the counter by 10.
     def bump(increment = 1)
-      @value += increment
+      @value += increment unless @clamp[:max] && @value.greater_than_or_equal_to?(@clamp[:max])
       self.content = "#{@tracking}: #{@value}"
     end
 
     # Drop the value all the way back to zero; reset the counter.
     def reset
-      @value = 0
+      @value = @clamp[:min] || 0
       self.content = "#{@tracking}: #{@value}"
     end
 
     # Drop the value by one, or another increment, like with bump.
-    def drop(increment = 1)
-      return if @value.zero?
+    def drop(increment = 1, go_into_negatives: false)
+      return if @value.zero? && !go_into_negatives
 
-      @value -= increment
+      @value -= increment unless @clamp[:min] && @value.less_than_or_equal_to?(@clamp[:min])
       self.content = "#{@tracking}: #{@value}"
     end
 
     # Change the value to a new value —
     # best for huge changes as opposed to using drop or bump a million times.
-    def change_value_to(new_value)
-      @value = new_value
+    #
+    # Note that this will ignore any clamps by default.
+    # If you don't want that, then pass clamp: true
+    def change_value_to(new_value, clamp: false)
+      if clamp
+        return if @clamp[:min] && new_value < @clamp[:min]
+        return if @clamp[:max] && new_value > @clamp[:max]
+      else
+        @value = new_value
+      end
+
       self.content = "#{@tracking}: #{@value}"
     end
   end
 
-  # Remember to add this line to get this method:
-  # using Ruby2DieFor
-  refine Object do
-    # Check if self touched object
-    # For example:
-    #   player.touched? spike
-    # Returns true if the player
-    def touched?(object)
-      contains?(object.x, object.y)
+  # A couple test shapes — circles, squares, etc. — to test features quickly and easily.
+  # All of these are customizable, but also have pretty good defaults.
+  module TestShapes
+    # TODO: add random stuff
+    def test_circle
+      Circle.new(x: 200, y: 200, radius: 50, color: 'random')
     end
 
-    alias_method :overlaps_with?, :touched?
+    def test_square
+      Square.new(x: 100, y: 100, size: 50, color: 'random')
+    end
+
+    def test_triangle
+      Triangle.new(x: 100, y: 100, size: 50, color: 'random')
+    end
+
+    RANDOM_OBJECTS = %i[test_circle test_square test_triangle].freeze
+    def random_test_object
+      method = RANDOM_OBJECTS.sample
+      send(method)
+    end
+
+    # A little player square — comes with a player controller too!
+    def player
+      player = Square.new(x: 100, y: 100, size: 50, color: 'red')
+      implement :player_controller, for_player: player
+      player
+    end
   end
 end
 
-extend Ruby2DieFor
-extend Ruby2DieFor::Logger
-using Ruby2DieFor
+if __FILE__ == $PROGRAM_NAME
+  # The user should probably get all of this autoloaded
+  extend Ruby2DieFor
+  extend Ruby2DieFor::Logger
+  extend Ruby2DieFor::TestShapes
+  using Ruby2DieFor
 
-player = Square.new(x: 100, y: 100, size: 50, color: 'red')
+  player = Square.new(x: 100, y: 100, size: 50, color: 'red')
 
-implement :player_controller, for_player: player
+  implement :player_controller, for_player: player
 
-Ruby2DieFor::Counter.new(to_track: :score)
 
-enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
+  # enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
 
-relocate player, x: 20, y: 20
+  relocate player, x: 20, y: 20
 
-on :key_down do |event|
-  if event.key?('t')
-    log "Window height: #{Window.height}"
-    log "Window width: #{Window.width}"
+  on :key_down do |event|
+    if event.key?('t')
+      log "Window height: #{Window.height}"
+      log "Window width: #{Window.width}"
 
-    log "Player x: #{player.x}"
-    log "Player y: #{player.y}"
+      log "Player x: #{player.x}"
+      log "Player y: #{player.y}"
+    end
+
+    # clear if event.key?('c')
   end
 
-  clear if event.key?('c')
+  when_user_presses :c do
+    clear
+  end
+
+  score_counter = Ruby2DieFor::Counter.new to_track: :score, clamp_min: 5, clamp_max: 10
+  when_user_presses :u do
+    score_counter.bump
+  end
+
+  when_user_presses :l do
+    score_counter.drop
+  end
+
+  test = test_circle
+
+  show
 end
 
-show
