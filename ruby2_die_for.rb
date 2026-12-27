@@ -21,12 +21,29 @@ module Ruby2DieFor
       end
     end
   end
+
+  # Log warnings, notices, cautions, etc.
+  module Logger
+    # Print a message plus a little timestamp
+    def log(message)
+      puts "[#{timestamp}] " + message
+    end
+
+    private
+
+    def timestamp
+      Time.now.strftime('%H:%M:%S')
+    end
+  end
 end
 
 extend Ruby2DieFor
+extend Ruby2DieFor::Logger
 
 player = Square.new(x: 100, y: 100, size: 50, color: 'red')
 
 implement :player_controller, for_player: player
+
+log 'Press any key to quit.'
 
 show
