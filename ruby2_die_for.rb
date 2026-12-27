@@ -92,20 +92,47 @@ module Ruby2DieFor
       self.content = "#{@tracking}: #{@value}"
     end
   end
+
+  # Remember to add this line to get this method:
+  # using Ruby2DieFor
+  refine Object do
+    # Check if self touched object
+    # For example:
+    #   player.touched(spike)
+    # Returns true if the player
+    def touched?(object)
+      # I have no clue how to check if object is a Ruby2D object;
+      # let's just flip the check.
+      return if object.is_a?(String)
+      return if object.is_a?(Array)
+      return if object.is_a?(Hash)
+      return if object.is_a?(Numeric)
+
+      # object.x.between?(x, x + width) && object.y.between?(y, y + height)
+
+      return unless object.respond_to?(:x) && object.respond_to?(:y)
+
+      contains?(object.x, object.y)
+    end
+  end
 end
 
 extend Ruby2DieFor
 extend Ruby2DieFor::Logger
+using Ruby2DieFor
 
 player = Square.new(x: 100, y: 100, size: 50, color: 'red')
 
 implement :player_controller, for_player: player
 
-log 'Press any key to quit.'
+Ruby2DieFor::Counter.new(to_track: :score)
 
-score_tracker = Ruby2DieFor::Counter.new(to_track: :score)
+enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
 
-score_tracker.bump
-score_tracker.drop
+
+update do
+  # puts player.touched? enemy
+end
+
 
 show
