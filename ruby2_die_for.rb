@@ -59,6 +59,8 @@ module Ruby2DieFor
   # end
   # With this, if the user presses c, k, or y, the block will be ran.
   def when_user_presses(key, &block)
+    raise ArgumentError, 'You need to pass in a block.' unless block_given?
+
     on :key_down do |event|
       if key.respond_to?(:include?)
         block.call if key.include?(event.key)
@@ -70,6 +72,8 @@ module Ruby2DieFor
 
   # The same thing as when_user_presses, but creating a :key_held listener instead of a :key_down
   def when_user_holds_down(key, &block)
+    raise ArgumentError, 'You need to pass in a block.' unless block_given?
+
     on :key_held do |event|
       block.call if event.key == key
     end
@@ -128,9 +132,37 @@ module Ruby2DieFor
 
   # Log warnings, notices, cautions, etc.
   module Logger
+    COLORS = { red: 31, green: 32, yellow: 33, blue: 34 }.freeze
+
     # Print a message plus a little timestamp
-    def log(message)
-      puts "[#{timestamp}] " + message
+    def log(message, with_color: nil)
+      formatted_message = "[#{timestamp}] " + message
+      return puts formatted_message if with_color.nil?
+
+      warn "Invalid color: #{with_color}" unless COLORS.key?(with_color)
+
+      puts colorize(formatted_message, with_color)
+    end
+
+    # I didn't name this 'warn' to avoid any collisions with Kernel.warn
+    # Prints a message in a yellow color
+    def notice(message)
+      formatted = wrap_in_timestamp colorize(message, :yellow)
+      puts formatted
+    end
+
+    # Prints a message in a red color
+    def alert(message)
+      formatted = wrap_in_timestamp colorize(message, :red)
+      puts formatted
+    end
+
+    alias freak_the_fuck_out alert
+
+    # Prints a message in a green color
+    def success(message)
+      formatted = wrap_in_timestamp colorize(message, :green)
+      puts formatted
     end
 
     # Pretty print an object
@@ -154,6 +186,14 @@ module Ruby2DieFor
     # TODO: make this more human readable; add an AM/PM marker
     def timestamp
       Time.now.strftime('%H:%M:%S')
+    end
+
+    def wrap_in_timestamp(message)
+      "[#{timestamp}] #{message}"
+    end
+
+    def colorize(message, color)
+      "\e[#{COLORS[color]}m#{message}\e[0m"
     end
   end
 
@@ -297,7 +337,10 @@ if __FILE__ == $PROGRAM_NAME
     score_counter.drop
   end
 
-  test = test_circle
+  log 'Hey!'
+  notice 'Oh no!'
+  alert 'This is bad!'
+  success "But this is good, very good indeed!"
 
   show
 end
