@@ -181,6 +181,14 @@ module Ruby2DieFor
 
     alias clear_screen clear
 
+    # Write a message to the log file — logger.txt by default.
+    def remember(message, in_file: 'logger.txt')
+      File.open(in_file, 'a') { |f| f.puts wrap_in_timestamp(message) }
+    end
+
+    alias log_to_file remember
+    alias cache remember
+
     private
 
     # TODO: make this more human readable; add an AM/PM marker
@@ -340,7 +348,9 @@ if __FILE__ == $PROGRAM_NAME
   log 'Hey!'
   notice 'Oh no!'
   alert 'This is bad!'
-  success "But this is good, very good indeed!"
+  success 'But this is good, very good indeed!'
+
+  remember 'The alamo'
 
   show
 end
