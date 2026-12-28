@@ -6,6 +6,8 @@ require 'ruby2d'
 module Ruby2DieFor
   #   implement :player_controller, for_player: player
   # Scaffold a player controller (WASD, arrow keys, shift to sprint, jump, etc.) for the given player.
+  # TODO: add jumping, sprinting, and potentially dashing.
+  #   Also add an except: keyword argument to omit any of those features.
   def implement(type, for_player:, with_speed_increment: 5)
     raise ArgumentError, "unknown player controller type: #{type}" unless type == :player_controller
 
@@ -17,7 +19,6 @@ module Ruby2DieFor
       when 'down', 's'  then player.y += with_speed_increment
       when 'left', 'a'  then player.x -= with_speed_increment
       when 'right', 'd' then player.x += with_speed_increment
-      when 'space'      then player.y += with_speed_increment
       end
     end
   end
@@ -191,9 +192,8 @@ module Ruby2DieFor
 
     private
 
-    # TODO: make this more human readable; add an AM/PM marker
     def timestamp
-      Time.now.strftime('%H:%M:%S')
+      Time.now.strftime('%I:%M:%S %p')
     end
 
     def wrap_in_timestamp(message)
@@ -202,6 +202,26 @@ module Ruby2DieFor
 
     def colorize(message, color)
       "\e[#{COLORS[color]}m#{message}\e[0m"
+    end
+  end
+
+  # This is used to display messages, prompts, info, guides, or any other form of text to the user.
+  # It's like a normal Text object, but a bit smarter.
+  class Prompter
+    def initialize(**style)
+      @style = style
+    end
+
+    def prompt(message)
+      text = Ruby2D::Text.new(message, **@style)
+
+      # Wait for click to hide the prompt
+      click_handler = Window.on :mouse_down do |event|
+        next unless text.contains?(event.x, event.y)
+
+        text.remove
+        Window.off click_handler
+      end
     end
   end
 
@@ -336,21 +356,18 @@ if __FILE__ == $PROGRAM_NAME
     clear
   end
 
-  score_counter = Ruby2DieFor::Counter.new to_track: :score, clamp_min: 5, clamp_max: 10
-  when_user_presses :u do
-    score_counter.bump
-  end
+  # score_counter = Ruby2DieFor::Counter.new to_track: :score, clamp_min: 5, clamp_max: 10
+  # when_user_presses :u do
+  #   score_counter.bump
+  # end
+  #
+  # when_user_presses :l do
+  #   score_counter.drop
+  # end
 
-  when_user_presses :l do
-    score_counter.drop
-  end
+  prompt = Ruby2DieFor::Prompter.new
+  prompt.prompt('Hello')
 
-  log 'Hey!'
-  notice 'Oh no!'
-  alert 'This is bad!'
-  success 'But this is good, very good indeed!'
-
-  remember 'The alamo'
 
   show
 end
