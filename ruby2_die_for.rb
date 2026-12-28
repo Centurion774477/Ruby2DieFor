@@ -2,7 +2,7 @@
 
 require 'ruby2d'
 
-# An extension of the ruby2D library that's 2 die for.
+# An extension of the Ruby2D library that's 2 die for.
 module Ruby2DieFor
   #   implement :player_controller, for_player: player
   # Scaffold a player controller (WASD, arrow keys, shift to sprint, jump, etc.) for the given player.
@@ -19,6 +19,7 @@ module Ruby2DieFor
       when 'down', 's'  then player.y += with_speed_increment
       when 'left', 'a'  then player.x -= with_speed_increment
       when 'right', 'd' then player.x += with_speed_increment
+      else next
       end
     end
   end
@@ -80,6 +81,13 @@ module Ruby2DieFor
     end
   end
 
+  # A prettier way to check if a value is less than or equal to zero:
+  #   out_of gas
+  #   out_of lives
+  def out_of(value)
+    value <= 0
+  end
+
   # Remember to add this line to get these methods:
   # using Ruby2DieFor
   refine Object do
@@ -101,7 +109,7 @@ module Ruby2DieFor
     # use these instead.
     # Note that these won't freak out if you pass in nil as other — it will just return false.
 
-    # TODO: add type coercion? "1" will throw, but it doesn't have to be that way.
+    # TODO: consider adding type coercion? "1" will throw, but it doesn't have to be that way.
 
     def less_than?(other)
       raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:<)
@@ -235,6 +243,21 @@ module Ruby2DieFor
     end
   end
 
+  # This class handles getting information from the user, such as strings or booleans.
+  #   Interrogator.new to_collect: :string  # user gets open ended questions
+  #   Interrogator.new to_collect: :boolean # user gets yes or no questions
+  class Interrogator
+    def initialize(to_collect:, **style)
+      @type   = to_collect
+      @style  = style
+      @object = Ruby2D::Text.new('', **@style, add: false)
+    end
+
+    def prompt(_message)
+      raise 'work in progress'
+    end
+  end
+
   # A custom class for keeping score.
   # Note that inasmuch as this is a Counter, you should only use it to track integers.
   # Example:
@@ -334,6 +357,49 @@ module Ruby2DieFor
   end
 end
 
+# A nice little textbox that's just 2 die for.
+# Basically a wrapper of Ruby2D::Text, but with a bit more spice.
+class TextBox
+  attr_reader :value
+
+  def initialize(x: 0, y: 0, width: 300, size: 24, &on_submit)
+    @value = ''
+
+    # Create the background first so the text draws on top of it
+    @background = Ruby2D::Rectangle.new(
+      x: x, y: y,
+      width: width, height: size + 16,
+      color: 'white'
+    )
+    @display    = Ruby2D::Text.new('', x: x + 8, y: y + 8, size: size, color: 'black')
+    @shift_held = false
+
+    Window.on :key_down do |event|
+      case event.key
+      when 'backspace'    then @value = @value[0...-1]
+      when 'space'        then @value += ' '
+      when /\A[a-z0-9]\z/
+        key = if @shift_held then event.key.upcase else event.key end
+        @value += key
+      when 'return'       then on_submit.call(@value)
+      when 'left shift'   then @shift_held = true
+      when 'right shift'  then @shift_held = false
+      else next
+      end
+
+      @display.content = @value
+    end
+
+    Window.on :key_up do |event|
+      case event.key
+      when 'left shift'  then @shift_held = false
+      when 'right shift' then on_submit.call(@value)
+      else next
+      end
+    end
+  end
+end
+
 if __FILE__ == $PROGRAM_NAME
   # The user should probably get all of this autoloaded
   extend Ruby2DieFor
@@ -378,6 +444,13 @@ if __FILE__ == $PROGRAM_NAME
   prompt = Ruby2DieFor::Prompter.new
   prompt.prompt(['Hello', 'This is another message', 'and this is my final message.', 'Just kidding!'])
 
+  # Button.new(label: 'Hi', x: 100, y: 100, color: 'red', hover_color: :auto, pressed_color: :auto) do
+  #   notice 'clicked'
+  # end
+
+  TextBox.new(x: 100, y: 100, size: 24) do |value|
+    notice "You submitted: #{value}"
+  end
 
   show
 end
