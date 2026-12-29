@@ -13,7 +13,7 @@ module Ruby2DieFor
 
     player = for_player
 
-    on :key_held do |event|
+    on_game_key :key_held do |event|
       case event.key
       when 'up', 'w'    then player.y -= with_speed_increment
       when 'down', 's'  then player.y += with_speed_increment
@@ -91,7 +91,7 @@ module Ruby2DieFor
   # Remember to add this line to get these methods:
   # using Ruby2DieFor
   refine Object do
-    # Check if self touched object
+    # Check if self touched the given object.
     # For example:
     #   player.touched? spike
     # Returns true if the player
@@ -269,6 +269,30 @@ module Ruby2DieFor
     end
   end
 
+  # Handles focus for your event listeners.
+  module Focus
+    class << self
+      attr_accessor :current
+
+      def taken?
+        current.nil? == false
+      end
+
+      def release(owner)
+        self.current = nil if current == owner
+      end
+    end
+  end
+
+  # Technically attached to the Focus module,
+  # but it would be ugly to nest it under it.
+  # This is a smarter version of `on` insofar as it automatically handles focus for you.
+  def on_game_key(type, &block)
+    Window.on(type) do |event|
+      block.call(event) unless Focus.taken?
+    end
+  end
+
   # A nice little textbox.
   # Basically a wrapper of Ruby2D::Text, but with a bit more spice.
   class TextBox
@@ -286,8 +310,18 @@ module Ruby2DieFor
       @display    = Ruby2D::Text.new('', x: x + 8, y: y + 8, size: size, color: 'black')
       @shift_held = false
 
+      Window.on :mouse_down do |event|
+        if @background.touched?(event)
+          Focus.current = self
+        else
+          Focus.release self
+        end
+      end
+
       # TODO: add a focus so when typing you don't move the player when typing keys like w, a, s, d
       Window.on :key_down do |event|
+        next unless Focus.current == self
+
         case event.key
         when 'backspace'    then @value = @value[0...-1]
         when 'space'        then @value += ' '
@@ -304,6 +338,8 @@ module Ruby2DieFor
       end
 
       Window.on :key_up do |event|
+        next unless Focus.current == self
+
         case event.key
         when 'left shift'  then @shift_held = false
         when 'right shift' then on_submit.call(@value)
@@ -512,12 +548,6 @@ if __FILE__ == $PROGRAM_NAME
   #   notice "You said: #{input}"
   # end
 
-  interrogator = Ruby2DieFor::Interrogator.new to_collect: :boolean
-
-  interrogator.prompt 'är sverige god?' do |input|
-    notice "Interrogator collected: #{input}"
-  end
-
   # score_counter = Ruby2DieFor::Counter.new to_track: :score, clamp_min: 5, clamp_max: 10
   # when_user_presses :u do
   #   score_counter.bump
@@ -534,9 +564,10 @@ if __FILE__ == $PROGRAM_NAME
   #   notice 'clicked'
   # end
 
-  # TextBox.new(x: 100, y: 100, size: 24) do |value|
-  #   notice "You submitted: #{value}"
-  # end
+  Ruby2DieFor::TextBox.new(x: 100, y: 100, size: 24) do |value|
+    notice "You submitted: #{value}"
+  end
+
   show
 end
 
