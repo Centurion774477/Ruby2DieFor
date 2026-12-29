@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'ruby2d'
+require 'yaml'
 
 # An extension of the Ruby2D library that's 2 die for.
 module Ruby2DieFor
@@ -8,10 +9,14 @@ module Ruby2DieFor
   # Scaffold a player controller (WASD, arrow keys, shift to sprint, jump, etc.) for the given player.
   # TODO: add jumping and sprinting.
   #   Also add an except: keyword argument to omit any of those features.
-  def implement(type, for_player:, with_speed_increment: 5)
-    raise ArgumentError, "unknown player controller type: #{type}" unless type == :player_controller
+  def implement(type, for_object: nil, with_speed_increment: 5)
+    raise ArgumentError, "unknown controller type: #{type}" unless type == :player_controller
 
-    player = for_player
+    player = for_object
+
+    unless player.respond_to?(:x) && player.respond_to?(:y)
+      raise ArgumentError, 'Given object does not have coordinate methods'
+    end
 
     on_game_key :key_held do |event|
       case event.key
@@ -506,8 +511,90 @@ module Ruby2DieFor
     # A little player square — comes with a player controller too!
     def player
       player = Square.new(x: 100, y: 100, size: 50, color: 'red')
-      implement :player_controller, for_player: player
+      implement :player_controller, for_object: player
       player
+    end
+  end
+
+  # Store little tidbits of information
+  # Cacher uses YAML and writes to a file, so you really shouldn't be using this for any performance critical things;
+  # only use it for things like user configuration and flags.
+  module Cacher
+    extend self
+
+    CACHE_LOCATION = 'cache.yaml'
+
+    def cache(key, value)
+      data = cached_data
+      data[key] = value
+      save data
+      value
+    end
+
+    def fetch(key)
+      cached_data[key]
+    end
+
+    alias retrieve fetch
+
+    def key_in_cache?(key)
+      cached_data.key?(key)
+    end
+
+    alias cache_has? key_in_cache?
+    alias cache_contains? key_in_cache?
+
+    def wipe_cache
+      save :nothing
+    end
+
+    alias wipe wipe_cache
+    alias clear wipe_cache
+
+    # TODO: maybe add a remove_key! (note the bang) variant
+    def remove_key(key)
+      data = cached_data
+      return false unless data.key?(key)
+
+      data.delete key
+      save data
+      true
+    end
+
+    # Turn the value associated with the given key into nil
+    def reset_key(key)
+      return false unless key_in_cache? key
+
+      cache(key, nil)
+      true
+    end
+
+    private
+
+    def cached_data
+      return {} unless File.exist?(CACHE_LOCATION)
+
+      YAML.load_file(CACHE_LOCATION, permitted_classes: [Symbol]) || {}
+    end
+
+    # Write data to the cache file
+    # You can also pass in :nothing — save :nothing — which is equivalent to save {}
+    def save(data)
+      data = {} if data == :nothing
+      File.open(CACHE_LOCATION, 'w') { |f| f.write data.to_yaml }
+    end
+  end
+
+  # A somewhat opinionated Button.
+  # The main thing this gives you is automatic hover and press coloring,
+  # because nobody should be bothered to write forty characters.
+  class Button2DieFor < Ruby2D::Button
+    def initialize(x: 0, y: 0, label: 'Button', hover_color: :auto, pressed_color: :auto, **style)
+      super(
+        x: x, y: y,
+        label: label, hover_color: hover_color,
+        pressed_color: pressed_color, **style
+      )
     end
   end
 end
@@ -522,7 +609,7 @@ if __FILE__ == $PROGRAM_NAME
 
   player = Square.new(x: 100, y: 100, size: 50, color: 'red')
 
-  implement :player_controller, for_player: player
+  implement :player_controller, for_object: player
 
   # enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
 
@@ -564,10 +651,9 @@ if __FILE__ == $PROGRAM_NAME
   #   notice 'clicked'
   # end
 
-  Ruby2DieFor::TextBox.new(x: 100, y: 100, size: 24) do |value|
-    notice "You submitted: #{value}"
-  end
+  # Ruby2DieFor::TextBox.new(x: 100, y: 100, size: 24) do |value|
+  #   notice "You submitted: #{value}"
+  # end
 
   show
 end
-
