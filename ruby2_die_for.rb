@@ -56,30 +56,30 @@ module Ruby2DieFor
   # Get the refinements
   using self
 
-  #   implement :player_controller, for_player: player
-  # Scaffold a player controller (WASD, arrow keys, shift to sprint, jump, etc.) for the given player.
-  # TODO: add jumping and sprinting.
-  #   Also add an except: keyword argument to omit any of those features.
-  def implement(type, for_object: nil, with_speed_increment: 5)
-    raise ArgumentError, "unknown controller type: #{type}" unless type == :player_controller
-
-    player = for_object
-
-    unless player.respond_to?(:x) && player.respond_to?(:y)
-      raise ArgumentError, 'Given object does not have coordinate methods'
-    end
-
+  def implement_player_controller(player, speed)
     on_game_key :key_held do |event|
       case event.key
-      when 'up', 'w'    then player.y -= with_speed_increment
-      when 'down', 's'  then player.y += with_speed_increment
-      when 'left', 'a'  then player.x -= with_speed_increment
-      when 'right', 'd' then player.x += with_speed_increment
+      when 'up', 'w'    then player.y -= speed
+      when 'down', 's'  then player.y += speed
+      when 'left', 'a'  then player.x -= speed
+      when 'right', 'd' then player.x += speed
       else next
       end
     end
   end
 
+  #   implement :player_controller, for_player: player
+  # Scaffold a player controller (WASD, arrow keys, shift to sprint, jump, etc.) for the given player.
+  # TODO: add jumping and sprinting.
+  #   Also add an except: keyword argument to omit any of those features.
+  def implement(type, for_object: nil, with_speed_increment: 5)
+    case type
+    when :player_controller then implement_player_controller(for_object, with_speed_increment)
+    else raise ArgumentError, "Unknown type: #{type}"
+    end
+  end
+
+  # This is essentially private; you shouldn't use it, but I'm not going to stop you.
   def random_location(object)
     object.x = rand(Window.width - object.size)
     object.y = rand(Window.height - object.size)
