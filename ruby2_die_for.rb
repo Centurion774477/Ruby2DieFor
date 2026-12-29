@@ -172,8 +172,10 @@ module Ruby2DieFor
   end
 
   # Just like the Counter class, but for non-integer values — mainly strings, although booleans can also be used.
-  # Instead of tracking a number — like a goal count or something — you pin a value, such as
-  # (Work in Progress; TODO)
+  # Instead of tracking a number — like a goal count or something — you pin a value, such as a string or boolean.
+  # To change the value pinned, use the pin method, or, the prettier alias, change_value_to:
+  #   pin = Pin.new to_pin: :country, start_value: 'Sverige'
+  #   pin.change_value_to 'Denmark'
   class Pin < Ruby2D::Text
     def initialize(to_pin:, start_value: nil, **style)
       @tracking = to_pin.capitalize
@@ -184,6 +186,8 @@ module Ruby2DieFor
     def pin(value)
       self.content = "#{@tracking}: #{value}"
     end
+
+    alias change_value_to pin
   end
 
   # A somewhat opinionated Button.
