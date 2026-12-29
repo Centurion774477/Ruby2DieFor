@@ -209,6 +209,36 @@ module Ruby2DieFor
     end
   end
 
+  # A (relatively) low-level Ruby2DieFor class.
+  # By low level, I mean its primary purpose is to provide structure for your (or Ruby2DieFor's classes)
+  # instead of actually being used and instantiated directly.
+  class Component
+    def initialize
+      @shapes = []
+      @handlers = []
+    end
+
+    # Create a shape through this, and it gets remembered
+    def draw(shape)
+      @shapes << shape
+      shape
+    end
+
+    # Register an event through this, and it gets remembered
+    def on(event, &block)
+      @handlers << Window.on(event, &block)
+    end
+
+    # Clean up everything this component brought into the world — shapes and listeners.
+    # TODO: consider adding an argument to specify what to remove instead of removing everything
+    def remove
+      @shapes.each(&:remove)
+      @handlers.each { |handler| Window.off(handler) }
+      @shapes.clear
+      @handlers.clear
+    end
+  end
+
   # This is used to display messages, prompts, info, guides, or any other form of text to the user.
   # It's like a normal Text object, but a bit smarter.
   #
@@ -289,26 +319,22 @@ module Ruby2DieFor
   end
 
   # A little screen that displays a message along with two buttons: yes or no.
-  class YesOrNo
+  class YesOrNo < Component
     def initialize(message:, &on_submit)
-      @message = message
-      @display = Ruby2D::Text.new(message, x: 100, y: 0, size: 24)
-      @yes     = Button.new(x: 100, y: 100, label: 'Yes', hover_color: :auto, pressed_color: :auto)
-      @no      = Button.new(x: 275, y: 100, label: 'No', hover_color: :auto, pressed_color: :auto)
+      super()
 
-      remove_prompt = lambda do
-        @display.remove
-        @yes.remove
-        @no.remove
-      end
+      @message = message
+      draw Ruby2D::Text.new(message, x: 100, y: 0, size: 24)
+      yes = draw Button.new(x: 100, y: 100, label: 'Yes', hover_color: :auto, pressed_color: :auto)
+      no  = draw Button.new(x: 275, y: 100, label: 'No', hover_color: :auto, pressed_color: :auto)
 
       Window.on :mouse_down do |event|
-        if @yes.contains?(event.x, event.y)
+        if yes.contains?(event.x, event.y)
+          remove
           on_submit.call(true)
-          remove_prompt.call
-        elsif @no.contains?(event.x, event.y)
+        elsif no.contains?(event.x, event.y)
+          remove
           on_submit.call(false)
-          remove_prompt.call
         end
       end
     end
@@ -321,25 +347,28 @@ module Ruby2DieFor
   #   Interrogator.new to_collect: :string do |input|
   #     process input
   #   end
-  class Interrogator
+  class Interrogator < Component
     def initialize(to_collect:, **style)
-      @type      = to_collect.to_sym
-      @style     = style
+      super()
+
+      @type  = to_collect.to_sym
+      @style = style
     end
 
     def prompt(message, &on_submit)
       if @type == :string
-        text = Ruby2D::Text.new(message, **@style)
+        draw Ruby2D::Text.new(message, **@style)
         textbox = TextBox.new(x: 100, y: 100, size: 24) do |input|
           on_submit.call(input)
-          textbox.remove
-          text.remove
+          remove
         end
+        draw textbox
       elsif @type == :boolean
         yesorno = YesOrNo.new(message: message) do |input|
           on_submit.call(input)
-          yesorno.remove
+          remove
         end
+        draw yesorno
       end
     end
   end
@@ -483,9 +512,9 @@ if __FILE__ == $PROGRAM_NAME
   #   notice "You said: #{input}"
   # end
 
-  interrogator = Ruby2DieFor::Interrogator.new to_collect: :string
+  interrogator = Ruby2DieFor::Interrogator.new to_collect: :boolean
 
-  interrogator.prompt 'What is the capital of Sweden?' do |input|
+  interrogator.prompt 'är sverige god?' do |input|
     notice "Interrogator collected: #{input}"
   end
 
