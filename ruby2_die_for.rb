@@ -6,7 +6,7 @@ require 'ruby2d'
 module Ruby2DieFor
   #   implement :player_controller, for_player: player
   # Scaffold a player controller (WASD, arrow keys, shift to sprint, jump, etc.) for the given player.
-  # TODO: add jumping, sprinting, and potentially dashing.
+  # TODO: add jumping and sprinting.
   #   Also add an except: keyword argument to omit any of those features.
   def implement(type, for_player:, with_speed_increment: 5)
     raise ArgumentError, "unknown player controller type: #{type}" unless type == :player_controller
@@ -25,7 +25,7 @@ module Ruby2DieFor
   end
 
   # Move an object to a new location.
-  # You can use this to beautifully move an object to a random location:
+  # You can use this to beautifully move an object to a random location without touching the dreaded rand method:
   #   relocate player, to: :random_location
   # Or, you can be more specific, providing an x and a y:
   #   relocate player, x: 96, y: 420
@@ -99,38 +99,34 @@ module Ruby2DieFor
       contains?(object.x, object.y)
     end
 
-    # TODO: this
-    # check if an object fits in the window
-    def fits_in_window?; end
-
     alias_method :overlaps_with?, :touched?
 
     # Game development has a lot of math, and the lessthan/greaterthan symbols suck -
     # use these instead.
     # Note that these won't freak out if you pass in nil as other — it will just return false.
 
-    # TODO: consider adding type coercion? "1" will throw, but it doesn't have to be that way.
+    # TODO: consider adding type coercion — "1" will throw, but it doesn't have to be that way.
 
     def less_than?(other)
-      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:<)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:<)
 
       self < other || false
     end
 
     def less_than_or_equal_to?(other)
-      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:<)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:<)
 
       self <= other || false
     end
 
     def greater_than?(other)
-      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:>)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:>)
 
       self > other || false
     end
 
     def greater_than_or_equal_to?(other)
-      raise ArgumentError, 'Detta är inte en nummer.' unless other.respond_to?(:>)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:>)
 
       self >= other || false
     end
@@ -243,18 +239,108 @@ module Ruby2DieFor
     end
   end
 
+  # A nice little textbox.
+  # Basically a wrapper of Ruby2D::Text, but with a bit more spice.
+  class TextBox
+    attr_reader :value
+
+    def initialize(x: 0, y: 0, width: 300, size: 24, &on_submit)
+      @value = ''
+
+      # Create the background first so the text draws on top of it
+      @background = Ruby2D::Rectangle.new(
+        x: x, y: y,
+        width: width, height: size + 16,
+        color: 'white'
+      )
+      @display    = Ruby2D::Text.new('', x: x + 8, y: y + 8, size: size, color: 'black')
+      @shift_held = false
+
+      # TODO: add a focus so when typing you don't move the player when typing keys like w, a, s, d
+      Window.on :key_down do |event|
+        case event.key
+        when 'backspace'    then @value = @value[0...-1]
+        when 'space'        then @value += ' '
+        when /\A[a-z0-9]\z/
+          key = if @shift_held then event.key.upcase else event.key end
+          @value += key
+        when 'return'       then on_submit.call(@value) if block_given?
+        when 'left shift'   then @shift_held = true
+        when 'right shift'  then @shift_held = false
+        else next
+        end
+
+        @display.content = @value
+      end
+
+      Window.on :key_up do |event|
+        case event.key
+        when 'left shift'  then @shift_held = false
+        when 'right shift' then on_submit.call(@value)
+        else next
+        end
+      end
+    end
+
+    def remove
+      @background.remove
+      @display.remove
+    end
+  end
+
+  # A little screen that displays a message along with two buttons: yes or no.
+  class YesOrNo
+    def initialize(message:, &on_submit)
+      @message = message
+      @display = Ruby2D::Text.new(message, x: 100, y: 0, size: 24)
+      @yes     = Button.new(x: 100, y: 100, label: 'Yes', hover_color: :auto, pressed_color: :auto)
+      @no      = Button.new(x: 275, y: 100, label: 'No', hover_color: :auto, pressed_color: :auto)
+
+      remove_prompt = lambda do
+        @display.remove
+        @yes.remove
+        @no.remove
+      end
+
+      Window.on :mouse_down do |event|
+        if @yes.contains?(event.x, event.y)
+          on_submit.call(true)
+          remove_prompt.call
+        elsif @no.contains?(event.x, event.y)
+          on_submit.call(false)
+          remove_prompt.call
+        end
+      end
+    end
+  end
+
   # This class handles getting information from the user, such as strings or booleans.
   #   Interrogator.new to_collect: :string  # user gets open ended questions
   #   Interrogator.new to_collect: :boolean # user gets yes or no questions
+  # You'll also want to attach a callback to handle the input:
+  #   Interrogator.new to_collect: :string do |input|
+  #     process input
+  #   end
   class Interrogator
     def initialize(to_collect:, **style)
-      @type   = to_collect
-      @style  = style
-      @object = Ruby2D::Text.new('', **@style, add: false)
+      @type      = to_collect.to_sym
+      @style     = style
     end
 
-    def prompt(_message)
-      raise 'work in progress'
+    def prompt(message, &on_submit)
+      if @type == :string
+        text = Ruby2D::Text.new(message, **@style)
+        textbox = TextBox.new(x: 100, y: 100, size: 24) do |input|
+          on_submit.call(input)
+          textbox.remove
+          text.remove
+        end
+      elsif @type == :boolean
+        yesorno = YesOrNo.new(message: message) do |input|
+          on_submit.call(input)
+          yesorno.remove
+        end
+      end
     end
   end
 
@@ -326,10 +412,14 @@ module Ruby2DieFor
     end
   end
 
-  # A couple test shapes — circles, squares, etc. — to test features quickly and easily.
-  # All of these are customizable, but also have pretty good defaults.
+  # Just like the Counter class, but for non-integer values — mainly strings, although booleans can also be used.
+  # Instead of tracking a number — like a goal count or something — you pin a value, such as
+  # (Work in Progress; TODO)
+  class Pin; end
+
+  # A couple of test shapes — circles, squares, etc. — to test features quickly and easily.
   module TestShapes
-    # TODO: add random stuff
+    # TODO: add random stuff — random x, y, radius, etc.
     def test_circle
       Circle.new(x: 200, y: 200, radius: 50, color: 'random')
     end
@@ -357,49 +447,7 @@ module Ruby2DieFor
   end
 end
 
-# A nice little textbox that's just 2 die for.
-# Basically a wrapper of Ruby2D::Text, but with a bit more spice.
-class TextBox
-  attr_reader :value
-
-  def initialize(x: 0, y: 0, width: 300, size: 24, &on_submit)
-    @value = ''
-
-    # Create the background first so the text draws on top of it
-    @background = Ruby2D::Rectangle.new(
-      x: x, y: y,
-      width: width, height: size + 16,
-      color: 'white'
-    )
-    @display    = Ruby2D::Text.new('', x: x + 8, y: y + 8, size: size, color: 'black')
-    @shift_held = false
-
-    Window.on :key_down do |event|
-      case event.key
-      when 'backspace'    then @value = @value[0...-1]
-      when 'space'        then @value += ' '
-      when /\A[a-z0-9]\z/
-        key = if @shift_held then event.key.upcase else event.key end
-        @value += key
-      when 'return'       then on_submit.call(@value)
-      when 'left shift'   then @shift_held = true
-      when 'right shift'  then @shift_held = false
-      else next
-      end
-
-      @display.content = @value
-    end
-
-    Window.on :key_up do |event|
-      case event.key
-      when 'left shift'  then @shift_held = false
-      when 'right shift' then on_submit.call(@value)
-      else next
-      end
-    end
-  end
-end
-
+# Temporary test stuff
 if __FILE__ == $PROGRAM_NAME
   # The user should probably get all of this autoloaded
   extend Ruby2DieFor
@@ -410,7 +458,6 @@ if __FILE__ == $PROGRAM_NAME
   player = Square.new(x: 100, y: 100, size: 50, color: 'red')
 
   implement :player_controller, for_player: player
-
 
   # enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
 
@@ -432,6 +479,16 @@ if __FILE__ == $PROGRAM_NAME
     clear
   end
 
+  # Ruby2DieFor::YesOrNo.new(message: 'yes or no?') do |input|
+  #   notice "You said: #{input}"
+  # end
+
+  interrogator = Ruby2DieFor::Interrogator.new to_collect: :string
+
+  interrogator.prompt 'What is the capital of Sweden?' do |input|
+    notice "Interrogator collected: #{input}"
+  end
+
   # score_counter = Ruby2DieFor::Counter.new to_track: :score, clamp_min: 5, clamp_max: 10
   # when_user_presses :u do
   #   score_counter.bump
@@ -441,17 +498,16 @@ if __FILE__ == $PROGRAM_NAME
   #   score_counter.drop
   # end
 
-  prompt = Ruby2DieFor::Prompter.new
-  prompt.prompt(['Hello', 'This is another message', 'and this is my final message.', 'Just kidding!'])
+  # prompt = Ruby2DieFor::Prompter.new
+  # prompt.prompt(['Hello', 'This is another message', 'and this is my final message.', 'Just kidding!'])
 
   # Button.new(label: 'Hi', x: 100, y: 100, color: 'red', hover_color: :auto, pressed_color: :auto) do
   #   notice 'clicked'
   # end
 
-  TextBox.new(x: 100, y: 100, size: 24) do |value|
-    notice "You submitted: #{value}"
-  end
-
+  # TextBox.new(x: 100, y: 100, size: 24) do |value|
+  #   notice "You submitted: #{value}"
+  # end
   show
 end
 
