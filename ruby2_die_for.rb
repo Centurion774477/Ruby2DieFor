@@ -174,7 +174,17 @@ module Ruby2DieFor
   # Just like the Counter class, but for non-integer values — mainly strings, although booleans can also be used.
   # Instead of tracking a number — like a goal count or something — you pin a value, such as
   # (Work in Progress; TODO)
-  class Pin; end
+  class Pin < Ruby2D::Text
+    def initialize(to_pin:, start_value: nil, **style)
+      @tracking = to_pin.capitalize
+      @pin = "#{@tracking}: #{start_value || '___'}"
+      super(@pin, **style)
+    end
+
+    def pin(value)
+      self.content = "#{@tracking}: #{value}"
+    end
+  end
 
   # A somewhat opinionated Button.
   # The main thing this gives you is automatic hover and press coloring,
@@ -198,19 +208,19 @@ if __FILE__ == $PROGRAM_NAME
   extend Ruby2DieFor::Logger
   using Ruby2DieFor
 
-  player = Ruby2DieFor::TestShapes.player
-  gem    = test_square(size: 25)
-  score  = Ruby2DieFor::Counter.new to_track: :score
-
-  # Make sure the gem doesn't spawn on top of the player
-  relocate gem, to: :random_location, not_touching: player
-
-  update do
-    if gem.touches? player
-      score.bump
-      relocate gem, to: :random_location, not_touching: player
-    end
-  end
+  # player = Ruby2DieFor::TestShapes.player
+  # gem    = test_square(size: 25)
+  # score  = Ruby2DieFor::Counter.new to_track: :score
+  #
+  # # Make sure the gem doesn't spawn on top of the player
+  # relocate gem, to: :random_location, not_touching: player
+  #
+  # update do
+  #   if gem.touches? player
+  #     score.bump
+  #     relocate gem, to: :random_location, not_touching: player
+  #   end
+  # end
 
   show
 end
