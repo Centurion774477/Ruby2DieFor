@@ -5,6 +5,57 @@ require 'yaml'
 
 # An extension of the Ruby2D library that's 2 die for.
 module Ruby2DieFor
+  module_function
+
+  # Remember to add this line to get these methods:
+  # using Ruby2DieFor
+  refine Object do
+    # Check if self touched the given object.
+    # For example:
+    #   player.touched? spike
+    # Returns true if the player
+    def touched?(other)
+      x < other.x + other.width && other.x < x + width &&
+        y < other.y + other.height && other.y < y + height
+    end
+
+    alias_method :overlaps_with?, :touched?
+    alias_method :touches?, :touched?
+
+    # Game development has a lot of math, and the lessthan/greaterthan symbols suck -
+    # use these instead.
+    # Note that these won't freak out if you pass in nil as other — it will just return false.
+
+    # TODO: consider adding type coercion — "1" will throw, but it doesn't have to be that way.
+
+    def less_than?(other)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:<)
+
+      self < other || false
+    end
+
+    def less_than_or_equal_to?(other)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:<)
+
+      self <= other || false
+    end
+
+    def greater_than?(other)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:>)
+
+      self > other || false
+    end
+
+    def greater_than_or_equal_to?(other)
+      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:>)
+
+      self >= other || false
+    end
+  end
+
+  # Get the refinements
+  using self
+
   #   implement :player_controller, for_player: player
   # Scaffold a player controller (WASD, arrow keys, shift to sprint, jump, etc.) for the given player.
   # TODO: add jumping and sprinting.
@@ -29,27 +80,34 @@ module Ruby2DieFor
     end
   end
 
+  def random_location(object)
+    object.x = rand(Window.width - object.size)
+    object.y = rand(Window.height - object.size)
+  end
+
   # Move an object to a new location.
   # You can use this to beautifully move an object to a random location without touching the dreaded rand method:
   #   relocate player, to: :random_location
   # Or, you can be more specific, providing an x and a y:
   #   relocate player, x: 96, y: 420
+  #
   # You can also omit either x or y, in which the missing value becomes randomized:
   #   relocate player, x: 96
   # In this scenario, the y value will be randomized.
-  def relocate(object, to: nil, x: nil, y: nil)
+  #
+  # If you want the object to not touch another, pass in not_touching:
+  #   relocate gem, to: :random_location, not_touching: player
+  def relocate(object, to: nil, x: nil, y: nil, not_touching: nil)
     if to == :random_location
-      object.x = rand(Window.width - object.size)
-      object.y = rand(Window.height - object.size)
+      random_location object
+      return if not_touching.nil?
+
+      random_location object while object.overlaps_with? not_touching
       return
     end
 
-    # Allow the user to omit either an x or y and have it become a random value
-    x ||= rand(Window.width - object.size)
-    y ||= rand(Window.height - object.size)
-
-    object.x = x if x
-    object.y = y if y
+    object.x = x || rand(Window.width - object.size)
+    object.y = y || rand(Window.height - object.size)
   end
 
   # A prettier alternative to a full 'on' listener with a 'if event.key?' check
@@ -92,53 +150,6 @@ module Ruby2DieFor
   def out_of(value)
     value <= 0
   end
-
-  # Remember to add this line to get these methods:
-  # using Ruby2DieFor
-  refine Object do
-    # Check if self touched the given object.
-    # For example:
-    #   player.touched? spike
-    # Returns true if the player
-    def touched?(object)
-      contains?(object.x, object.y)
-    end
-
-    alias_method :overlaps_with?, :touched?
-
-    # Game development has a lot of math, and the lessthan/greaterthan symbols suck -
-    # use these instead.
-    # Note that these won't freak out if you pass in nil as other — it will just return false.
-
-    # TODO: consider adding type coercion — "1" will throw, but it doesn't have to be that way.
-
-    def less_than?(other)
-      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:<)
-
-      self < other || false
-    end
-
-    def less_than_or_equal_to?(other)
-      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:<)
-
-      self <= other || false
-    end
-
-    def greater_than?(other)
-      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:>)
-
-      self > other || false
-    end
-
-    def greater_than_or_equal_to?(other)
-      raise ArgumentError, 'Detta är inte ett nummer.' unless other.respond_to?(:>)
-
-      self >= other || false
-    end
-  end
-
-  # Get the refinements
-  using self
 
   # Log warnings, notices, cautions, etc.
   module Logger
@@ -316,7 +327,7 @@ module Ruby2DieFor
       @shift_held = false
 
       Window.on :mouse_down do |event|
-        if @background.touched?(event)
+        if @background.contains?(event.x, event.y)
           Focus.current = self
         else
           Focus.release self
@@ -489,13 +500,15 @@ module Ruby2DieFor
 
   # A couple of test shapes — circles, squares, etc. — to test features quickly and easily.
   module TestShapes
+    module_function
+
     # TODO: add random stuff — random x, y, radius, etc.
-    def test_circle
-      Circle.new(x: 200, y: 200, radius: 50, color: 'random')
+    def test_circle(x: 200, y: 200, radius: 50, color: 'random')
+      Circle.new(x: x, y: y, radius: radius, color: color)
     end
 
-    def test_square
-      Square.new(x: 100, y: 100, size: 50, color: 'random')
+    def test_square(x: 125, y: 125, size: 50, color: 'random')
+      Square.new(x: x, y: y, size: size, color: color)
     end
 
     def test_triangle
@@ -509,9 +522,9 @@ module Ruby2DieFor
     end
 
     # A little player square — comes with a player controller too!
-    def player
-      player = Square.new(x: 100, y: 100, size: 50, color: 'red')
-      implement :player_controller, for_object: player
+    def player(x: 100, y: 100, size: 50, color: 'red')
+      player = Square.new(x: x, y: y, size: size, color: color)
+      Ruby2DieFor.implement :player_controller, for_object: player
       player
     end
   end
@@ -603,57 +616,23 @@ end
 if __FILE__ == $PROGRAM_NAME
   # The user should probably get all of this autoloaded
   extend Ruby2DieFor
-  extend Ruby2DieFor::Logger
   extend Ruby2DieFor::TestShapes
+  extend Ruby2DieFor::Logger
   using Ruby2DieFor
 
-  player = Square.new(x: 100, y: 100, size: 50, color: 'red')
+  player = Ruby2DieFor::TestShapes.player
+  gem    = test_square(size: 25)
+  score  = Ruby2DieFor::Counter.new to_track: :score
 
-  implement :player_controller, for_object: player
+  # Make sure the gem doesn't spawn on top of the player
+  relocate gem, to: :random_location, not_touching: player
 
-  # enemy = Circle.new(x: 200, y: 200, radius: 50, color: 'blue')
-
-  relocate player, x: 20, y: 20
-
-  on :key_down do |event|
-    if event.key?('t')
-      log "Window height: #{Window.height}"
-      log "Window width: #{Window.width}"
-
-      log "Player x: #{player.x}"
-      log "Player y: #{player.y}"
+  update do
+    if gem.touches? player
+      score.bump
+      relocate gem, to: :random_location, not_touching: player
     end
-
-    # clear if event.key?('c')
   end
-
-  when_user_presses :c do
-    clear
-  end
-
-  # Ruby2DieFor::YesOrNo.new(message: 'yes or no?') do |input|
-  #   notice "You said: #{input}"
-  # end
-
-  # score_counter = Ruby2DieFor::Counter.new to_track: :score, clamp_min: 5, clamp_max: 10
-  # when_user_presses :u do
-  #   score_counter.bump
-  # end
-  #
-  # when_user_presses :l do
-  #   score_counter.drop
-  # end
-
-  # prompt = Ruby2DieFor::Prompter.new
-  # prompt.prompt(['Hello', 'This is another message', 'and this is my final message.', 'Just kidding!'])
-
-  # Button.new(label: 'Hi', x: 100, y: 100, color: 'red', hover_color: :auto, pressed_color: :auto) do
-  #   notice 'clicked'
-  # end
-
-  # Ruby2DieFor::TextBox.new(x: 100, y: 100, size: 24) do |value|
-  #   notice "You submitted: #{value}"
-  # end
 
   show
 end
