@@ -67,11 +67,12 @@ module Ruby2DieFor
   # Get the refinements
   using self
 
-  def implement_player_controller(player, speed)
+  # The only_left_and_right argument will make it so the user can only move left and right and jump, like a platformer.
+  def implement_player_controller(player, speed, only_left_and_right: false)
     on_game_key :key_held do |event|
       case event.key
-      when 'up', 'w'    then player.y -= speed
-      when 'down', 's'  then player.y += speed
+      when 'up', 'w'    then player.y -= speed unless only_left_and_right
+      when 'down', 's'  then player.y += speed unless only_left_and_right
       when 'left', 'a'  then player.x -= speed
       when 'right', 'd' then player.x += speed
       else next
@@ -86,6 +87,7 @@ module Ruby2DieFor
   def implement(type, for_object: nil, with_speed_increment: 5)
     case type
     when :player_controller then implement_player_controller(for_object, with_speed_increment)
+    when :two_d_player_controller then implement_player_controller(for_object, with_speed_increment, only_left_and_right: true)
     else raise ArgumentError, "Unknown type: #{type}"
     end
   end
@@ -265,12 +267,8 @@ if __FILE__ == $PROGRAM_NAME
   extend Ruby2DieFor::Logger
   using Ruby2DieFor
 
-  Ruby2DieFor::TestShapes.test_circle
-
-  folder = Ruby2DieFor::AudioFolder.new 'example'
-
-  song = folder.song
-  song.play
+  player = Ruby2DieFor::TestShapes.test_square
+  implement :two_d_player_controller, for_object: player
 
   show
 end
