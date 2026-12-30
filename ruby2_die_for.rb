@@ -202,6 +202,59 @@ module Ruby2DieFor
       )
     end
   end
+
+  # An AudioFolder is a directory containing audio files, such as .wav files.
+  # For example,
+  #   shrieks/
+  #     shriek.wav
+  #     enemy_shriek.wav
+  #
+  #   folder = AudioFolder.new 'shrieks'
+  # Then you can call:
+  #   folder.shriek
+  #   folder.enemy_shriek
+  # These will just return Ruby2D::Audio objects, but you can also play/pause directly:
+  #   folder.play :shriek
+  #   folder.pause :enemy_shriek
+  class AudioFolder
+    AUDIO_EXTENSIONS = %w[.wav .mp3 .ogg].freeze
+
+    def initialize(location)
+      @cache = {}
+      @paths = {}
+
+      Dir.children(location).each do |file|
+        extension = File.extname(file)
+        next unless AUDIO_EXTENSIONS.include? extension.downcase
+
+        name = File.basename(file, extension).to_sym
+        @paths[name] = File.join location, file
+
+        define_singleton_method(name) { self[name] } unless respond_to?(name, true)
+      end
+    end
+
+    def [](name)
+      key = name.to_sym
+      @cache[key] = Ruby2D::Audio.new(@paths.fetch(key)) if @cache[key].nil?
+
+      @cache[key]
+    end
+
+    def play(name, loop: false)
+      audio = self[name]
+      audio.loop = loop
+      audio.play
+    end
+
+    def pause(name)
+      self[name].pause
+    end
+
+    def resume(name)
+      self[name].resume
+    end
+  end
 end
 
 # Temporary test stuff
@@ -212,19 +265,12 @@ if __FILE__ == $PROGRAM_NAME
   extend Ruby2DieFor::Logger
   using Ruby2DieFor
 
-  # player = Ruby2DieFor::TestShapes.player
-  # gem    = test_square(size: 25)
-  # score  = Ruby2DieFor::Counter.new to_track: :score
-  #
-  # # Make sure the gem doesn't spawn on top of the player
-  # relocate gem, to: :random_location, not_touching: player
-  #
-  # update do
-  #   if gem.touches? player
-  #     score.bump
-  #     relocate gem, to: :random_location, not_touching: player
-  #   end
-  # end
+  Ruby2DieFor::TestShapes.test_circle
+
+  folder = Ruby2DieFor::AudioFolder.new 'example'
+
+  song = folder.song
+  song.play
 
   show
 end
